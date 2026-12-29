@@ -1,0 +1,75 @@
+name: Build macOS arm64 (manual)
+
+# GitHub-hosted Apple Silicon runners were capacity-constrained in late Dec 2026
+# (jobs cancelled after ~15 min without being acquired), so this target lives
+# outside the main CI. Run it from the Actions tab once runners are available;
+# optionally pass a release tag to attach the resulting DMG to that release.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "可选：上传到已有 Release 的 tag（例如 v4.0.0）"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-arm64:
+    name: Build (macOS arm64)
+    runs-on: macos-26
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv (with cache)
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+          enable-cache: true
+          cache-dependency-glob: |
+            uv.lock
+            pyproject.toml
+
+      - name: Install Python 3.14
+        run: uv python install 3.14
+
+      - name: Install Python dependencies
+        run: uv sync --extra pack
+
+      - name: Run tests
+        run: uv run --extra pack --no-sync python scripts/run_tests.py
+
+      - name: Read project version
+        id: meta
+        run: |
+          version="$(uv run --extra pack --no-sync python scripts/build.py --print-version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Project version: $version"
+
+      - name: Build
+        env:
+          GDUTGRABBER_VERSION: ${{ steps.meta.outputs.version }}
+        run: uv run --extra pack --no-sync python scripts/build.py --version "$GDUTGRABBER_VERSION"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GDUTgrabber-${{ steps.meta.outputs.version }}-macos-arm64
+          path: dist/GDUTgrabber-*-macOS-arm64.dmg
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Attach to existing release (optional)
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" dist/GDUTgrabber-*-macOS-arm64.dmg --clobber

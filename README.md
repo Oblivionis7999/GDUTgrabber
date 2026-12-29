@@ -34,13 +34,14 @@ GDUTgrabber 是一个跨平台桌面应用：打开窗口 → 添加账号并自
 |---|---|---|
 | Windows x64 | Windows 10 22H2 / Windows 11 | `GDUTgrabber-<版本>-windows-x64-setup.exe`（安装版）或 `...-portable.exe`（绿色单文件） |
 | macOS x64 | macOS 12+ | `GDUTgrabber-<版本>-macOS-x64.dmg` |
-| macOS Apple Silicon | macOS 12+ | `GDUTgrabber-<版本>-macOS-arm64.dmg` |
+| macOS Apple Silicon | macOS 12+ | `GDUTgrabber-<版本>-macOS-arm64.dmg`（见下方说明） |
 | Linux x64 | Ubuntu 24.04+ / Debian 13+ | `GDUTgrabber-<版本>-linux-x64.deb` 或 `...-linux-x64.tar.gz`；若 CI 构建成功还会有 AppImage |
 
 说明：
 
 - Windows 安装版会带上 WebView2 提示/引导；绿色版双击即用。Windows 10 需要系统里有 Microsoft Edge WebView2 Runtime（大多数已带 Edge 的 Win10 机器都有）。
 - macOS 包没有 Apple 开发者签名/公证，首次打开可能被 Gatekeeper 拦下：右键应用 → 打开，或到“系统设置 → 隐私与安全性”里放行。Intel 和 Apple Silicon 请下载对应架构。
+- **Apple Silicon（arm64）说明**：截至 2026-12-30，GitHub-hosted 的 macOS arm64 runner 因容量不足会排队约 15 分钟后被取消（Intel runner 正常）。原生 arm64 DMG 由单独的 [Build macOS arm64 (manual)](https://github.com/Oblivionis7999/GDUTgrabber/actions/workflows/macos-arm64.yml) 工作流负责，等 GitHub 容量恢复后可在 Actions 手动运行并追加到 Release；在此之前 Apple Silicon 用户可以先下载 x64 版，通过 Rosetta 2 运行。
 - Linux 包没有签名；`.deb` 依赖系统 WebKitGTK（Ubuntu 24.04+/Debian 13+ 自带相应运行时）。安装：`sudo apt install ./GDUTgrabber-<版本>-linux-x64.deb`。精简系统若缺 GTK/WebKit 运行库，按提示补装 `gir1.2-gtk-3.0`、`gir1.2-webkit2-4.1` 或 `4.0`。
 - 首版不提供 Windows ARM、Linux ARM 构建，也不支持 Win7/8。
 
@@ -107,8 +108,10 @@ uv run python scripts/build.py --print-version    # 打印 pyproject 中的版�
 构建脚本、PyInstaller spec/hooks、图标生成脚本都在 `packaging/` 和 `scripts/` 下。GitHub Actions 在以下环境分别构建并上传产物：
 
 - `windows-latest`（x64）
-- `macos-26-intel`（x64）与 `macos-26`（arm64）
+- `macos-26-intel`（x64）
 - `ubuntu-24.04`（x64）
+
+macOS arm64 使用独立的 `.github/workflows/macos-arm64.yml` 手动工作流（原因见上方 Apple Silicon 说明）。
 
 推送 `v*` tag 时额外创建 GitHub Release 并上传三端产物与 `SHA256SUMS.txt`。
 
