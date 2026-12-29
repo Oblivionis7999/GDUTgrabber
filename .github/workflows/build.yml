@@ -149,8 +149,12 @@ jobs:
         run: |
           ls -lh dist/
           dpkg-deb --info dist/GDUTgrabber-*-linux-x64.deb
-          dpkg-deb --contents dist/GDUTgrabber-*-linux-x64.deb | head -40
-          tar -tzf dist/GDUTgrabber-*-linux-x64.tar.gz | head -20
+          # Don't pipe into head: GitHub's bash runs with pipefail and the early
+          # pipe close makes tar report a spurious "stdout: write error".
+          dpkg-deb --contents dist/GDUTgrabber-*-linux-x64.deb > /tmp/deb-contents.txt
+          sed -n '1,40p' /tmp/deb-contents.txt
+          tar -tzf dist/GDUTgrabber-*-linux-x64.tar.gz > /tmp/tar-contents.txt
+          sed -n '1,20p' /tmp/tar-contents.txt
 
       - name: Linux install + headless launch smoke test (best effort)
         # Installs the .deb (which validates the declared dependencies) and checks
