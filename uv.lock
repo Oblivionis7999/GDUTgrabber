@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "gdutgrabber"
-version = "4.0.0"
+version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "gduter-py" },

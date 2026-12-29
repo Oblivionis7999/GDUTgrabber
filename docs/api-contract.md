@@ -21,7 +21,7 @@ pywebview 的 `js_api` 对象暴露以下方法。每个方法返回 Promise，�
 
 ```ts
 {
-  version: string;                 // "4.0.0"
+  version: string;                 // "0.1.0"
   platform: "win32" | "darwin" | "linux";
   accounts: { username: string; has_password: boolean }[];
   last_username: string | null;

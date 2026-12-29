@@ -1,7 +1,7 @@
-﻿; GDUTgrabber - Inno Setup 6 installer script
+; GDUTgrabber - Inno Setup 6 installer script
 ;
 ; Compiled by CI (and by scripts/build.py) through ISCC.exe. Required defines:
-;   /DAppVersion=4.0.0            version string shown in the installer and file name
+;   /DAppVersion=0.1.0            version string shown in the installer and file name
 ;   /DRepoRoot=C:\path\to\repo    absolute path of the repository root
 ; Optional defines:
 ;   /DWebView2Bootstrapper=C:\path\MicrosoftEdgeWebview2Setup.exe

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "可选：上传到已有 Release 的 tag（例如 v4.0.0）"
+        description: "可选：上传到已有 Release 的 tag（例如 v0.1.0）"
         required: false
         type: string
         default: ""
