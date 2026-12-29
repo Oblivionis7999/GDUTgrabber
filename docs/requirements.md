@@ -58,8 +58,8 @@
 | 平台 | runner | 产物 |
 |---|---|---|
 | Windows x64 | `windows-latest` | 绿色便携版单文件 exe + Inno Setup 安装版 exe |
-| macOS x64 | `macos-15-intel` | `.dmg` |
-| macOS arm64 | `macos-15` | `.dmg` |
+| macOS x64 | `macos-26-intel` | `.dmg` |
+| macOS arm64 | `macos-26` | `.dmg` |
 | Linux x64 | `ubuntu-24.04` | `.deb` + 可移植压缩包/AppImage（视 CI 兼容性定；基线 Ubuntu 24.04+ / Debian 13+） |
 
 CI：GitHub Actions 在三个系统分别跑测试并构建，tag 触发 Release 上传产物。

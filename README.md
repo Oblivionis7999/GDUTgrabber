@@ -107,7 +107,7 @@ uv run python scripts/build.py --print-version    # 打印 pyproject 中的版�
 构建脚本、PyInstaller spec/hooks、图标生成脚本都在 `packaging/` 和 `scripts/` 下。GitHub Actions 在以下环境分别构建并上传产物：
 
 - `windows-latest`（x64）
-- `macos-15-intel`（x64）与 `macos-15`（arm64）
+- `macos-26-intel`（x64）与 `macos-26`（arm64）
 - `ubuntu-24.04`（x64）
 
 推送 `v*` tag 时额外创建 GitHub Release 并上传三端产物与 `SHA256SUMS.txt`。
