@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="GDUTgrabber 标志">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9184ff"/>
+      <stop offset="1" stop-color="#6350dd"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="32" y1="10" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ece8ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <path d="M32 13.5 8.5 24.8 32 36.1l23.5-11.3L32 13.5Z" fill="url(#shine)"/>
+  <path d="M18.5 30.6v9.7c0 5 6 8.7 13.5 8.7s13.5-3.7 13.5-8.7v-9.7L32 37.1 18.5 30.6Z" fill="#ffffff" opacity=".86"/>
+  <path d="M55.5 24.8v11.4" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="55.5" cy="38.6" r="2.6" fill="#ffffff"/>
+</svg>

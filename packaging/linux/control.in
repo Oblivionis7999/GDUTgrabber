@@ -1,0 +1,26 @@
+Package: gdutgrabber
+Version: @VERSION@
+Section: education
+Priority: optional
+Architecture: amd64
+Installed-Size: @INSTALLED_SIZE@
+Maintainer: GDUTgrabber contributors <Oblivionis7999@users.noreply.github.com>
+Homepage: https://github.com/Oblivionis7999/GDUTgrabber
+Depends: libgtk-3-0 (>= 3.24), libwebkit2gtk-4.1-0, libsoup-3.0-0, libglib2.0-0 (>= 2.80), libgirepository-2.0-0, libffi8, libcairo2, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gir1.2-soup-3.0
+Recommends: gnome-keyring, xdg-utils
+Description: lightweight desktop helper for GDUT course selection
+ GDUTgrabber is a desktop helper for course selection at Guangdong University
+ of Technology. It guides the user through a four-step workflow (account
+ login, course selection, start-time scheduling, and task monitoring) inside a
+ native window backed by WebView2 / WKWebView / WebKitGTK.
+ .
+ Passwords are stored in the system keyring (Secret Service on Linux) when
+ available; otherwise they are kept in memory for the current session only.
+ .
+ This package installs the application under /opt/gdutgrabber together with a
+ /usr/bin/gdutgrabber launcher, desktop entry, and icons.
+ .
+ The application uses the system GTK 3 and WebKitGTK 4.1 libraries (and the
+ system GLib/GObject introspection stack), so the package requires the
+ corresponding runtime packages listed in Depends. Supported on Ubuntu 24.04+
+ and Debian 13+ (x86_64).

@@ -1,39 +1,52 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
 [project]
-name = "GDUTCourseGrabber"
-version = "3.5.1"
-description = "广东工业大学（GDUT）抢课助手，发挥计算机的力量，让你抢课解放双手，快人一步"
+name = "gdutgrabber"
+version = "4.0.0"
+description = "GDUTgrabber：轻量、开箱即用的广工选课桌面小工具（基于 GDUTCourseGrabber 二改）"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+license = "AGPL-3.0-only"
 authors = [
-    { name = "Ricky8955555", email = "rkmiao@duck.com" },
-    { name = "Pesy Wu", email = "GamerNoTitle@outlook.com" },
-    { name = "Ron1337", email = "zzpengroot@outlook.com" },
-    { name = "keqingmoe", email = "me@keqing.moe" },
+    { name = "Oblivionis7999" },
+    { name = "GDUTCourseGrabber contributors" },
 ]
 dependencies = [
-    "fastapi[standard]~=0.115.0",
-    "httpx~=0.28.0",
-    "platformdirs~=4.0",
-    "uvicorn>=0.40.0",
-    "gduter-py @ git+https://github.com/GDUTMeow/gduter-py",
+    "pywebview>=6.2.1,<7",
+    "PyGObject>=3.54,<4; sys_platform == 'linux'",
+    "httpx>=0.28.1,<1",
+    "pydantic[email]>=2.13.4,<3",
+    "platformdirs>=4.0,<5",
+    "keyring>=25.7,<26",
+    "gduter-py @ git+https://github.com/GDUTMeow/gduter-py.git",
 ]
-requires-python = "==3.12.*"
-readme = "README.md"
-license = { text = "AGPL-3.0" }
 
 [project.optional-dependencies]
-pack = ["pyinstaller>=6.14.1"]
+pack = ["pyinstaller>=6.22.3,<7"]
 
 [dependency-groups]
-dev = ["black>=24.10.0", "isort>=5.13.2", "pylint>=3.3.3"]
+dev = [
+    "pytest>=8.0",
+]
 
-[tool.black]
-line-length = 100
+[project.scripts]
+gdutgrabber = "gdutgrabber.__main__:main"
 
-[tool.flake8]
-max-line-length = 100
+[project.urls]
+Homepage = "https://github.com/Oblivionis7999/GDUTgrabber"
+Upstream = "https://github.com/GDUTMeow/gdut-course-grabber"
 
-[tool.isort]
-line_length = 100
-profile = "black"
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gdutgrabber"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
 
 [tool.uv.sources]
 gduter-py = { git = "https://github.com/GDUTMeow/gduter-py.git" }

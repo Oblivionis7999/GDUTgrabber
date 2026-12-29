@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>GDUTgrabber · 广工选课小助手</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <img class="brand-logo" src="assets/logo.svg" width="36" height="36" alt="">
+          <div class="brand-text">
+            <span class="brand-name">GDUTgrabber</span>
+            <span class="brand-sub">广工选课小助手</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn ghost topbar-btn" id="btnGuide" title="隐藏界面上的新手说明">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>
+            <span id="btnGuideText">隐藏引导</span>
+          </button>
+          <button type="button" class="btn ghost topbar-btn" id="btnAbout" title="版本、开源许可与日志目录">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8h.01"/></svg>
+            <span>关于</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="shell" id="main" tabindex="-1">
+
+      <!-- 启动中的占位 -->
+      <div class="boot-screen" id="bootScreen" role="status">
+        <img class="boot-logo" src="assets/logo.svg" width="56" height="56" alt="">
+        <p class="boot-title">正在准备…</p>
+        <p class="muted">正在读取账号、抢课清单和任务，马上就好。</p>
+        <div class="boot-bars" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+
+      <!-- 连接后台失败 -->
+      <div class="card boot-error" id="bootError" role="alert" hidden>
+        <span class="boot-error-icon" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6 2.8 19.2h18.4L12 3.6Z"/><path d="M12 9.5v4.3"/><path d="M12 16.7h.01"/></svg>
+        </span>
+        <h1 class="boot-error-title" id="bootErrorTitle">暂时没能连接到程序后台</h1>
+        <p class="boot-error-message" id="bootErrorMessage"></p>
+        <p class="boot-error-hint" id="bootErrorHint"></p>
+        <button type="button" class="btn primary" id="bootRetryBtn">重试</button>
+        <p class="muted small">如果一直停在这里，请关闭窗口后重新打开本程序。</p>
+      </div>
+
+      <div id="workspace" hidden>
+        <!-- 四步步骤条：始终可点击 -->
+        <nav class="stepper-nav" id="stepperNav" aria-label="操作步骤">
+          <ol class="stepper">
+            <li class="step-item">
+              <button type="button" class="step-btn" data-step="1" aria-current="step">
+                <span class="step-num" aria-hidden="true">1</span>
+                <span class="step-text">
+                  <span class="step-name">登录账号</span>
+                  <span class="step-sub guide-only">添加或切换账号</span>
+                </span>
+              </button>
+            </li>
+            <li class="step-item">
+              <button type="button" class="step-btn" data-step="2">
+                <span class="step-num" aria-hidden="true">2</span>
+                <span class="step-text">
+                  <span class="step-name">选择课程</span>
+                  <span class="step-sub guide-only">搜索并排好顺序</span>
+                </span>
+              </button>
+            </li>
+            <li class="step-item">
+              <button type="button" class="step-btn" data-step="3">
+                <span class="step-num" aria-hidden="true">3</span>
+                <span class="step-text">
+                  <span class="step-name">设置时间</span>
+                  <span class="step-sub guide-only">定个开始时间</span>
+                </span>
+              </button>
+            </li>
+            <li class="step-item">
+              <button type="button" class="step-btn" data-step="4" id="stepBtn4">
+                <span class="step-num" aria-hidden="true">4</span>
+                <span class="step-text">
+                  <span class="step-name">开始抢课</span>
+                  <span class="step-sub guide-only">确认并查看结果</span>
+                </span>
+                <span class="step-badge" id="step4Badge" hidden></span>
+              </button>
+            </li>
+          </ol>
+        </nav>
+
+        <!-- 新手引导横幅（引导关闭时隐藏） -->
+        <div class="guide-banner guide-only" id="guideBanner">
+          <span class="guide-icon" aria-hidden="true">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.7 4.6 4.6 1.7-4.6 1.7L12 16.1l-1.7-4.6-4.6-1.7 4.6-1.7L12 3.5Z"/><path d="M18.5 15.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2Z"/></svg>
+          </span>
+          <div class="guide-text">
+            <p class="guide-title">第一次用？照着这四步来</p>
+            <p class="guide-steps">登录账号 <span class="guide-arrow" aria-hidden="true">→</span> 挑选课程、排好顺序 <span class="guide-arrow" aria-hidden="true">→</span> 定好开始时间 <span class="guide-arrow" aria-hidden="true">→</span> 确认并开始，结果看“我的任务”</p>
+          </div>
+          <button type="button" class="btn ghost sm" id="dismissGuideBtn">知道了，隐藏引导</button>
+        </div>
+
+        <!-- ============ 第 1 步：登录账号 ============ -->
+        <section class="step-panel" id="panel-1" role="region" aria-labelledby="panelTitle1" hidden>
+          <header class="step-head">
+            <p class="step-kicker">第 1 步</p>
+            <h2 class="step-title" id="panelTitle1" tabindex="-1">登录账号</h2>
+            <p class="step-lead guide-only">输入学号和统一身份认证密码，添加后会自动登录并加载课程。密码不会显示在界面上；已经添加过的账号，点一下就能切换。</p>
+          </header>
+
+          <div class="card account-panel">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">我的账号</h3>
+                <p class="muted small" id="accountCountText">还没有账号</p>
+              </div>
+              <button type="button" class="btn secondary" id="toggleAddForm" aria-expanded="false" aria-controls="addFormWrap">添加账号</button>
+            </div>
+            <div class="account-grid" id="accountList" role="group" aria-label="已添加的账号"></div>
+            <p class="empty-inline" id="noAccountHint">还没有账号。在下面填写学号和统一身份认证密码，点“添加并登录”。</p>
+          </div>
+
+          <!-- 账号缺密码时的内联登录表单 -->
+          <div class="card inline-password" id="inlinePasswordWrap" hidden>
+            <div class="inline-password-head">
+              <span class="inline-password-icon" aria-hidden="true">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.3v2.4"/></svg>
+              </span>
+              <div>
+                <h3 class="card-title">输入密码登录</h3>
+                <p class="muted small" id="inlinePasswordDesc"></p>
+              </div>
+            </div>
+            <form id="inlinePasswordForm" novalidate>
+              <div class="inline-password-row">
+                <div class="field grow">
+                  <label for="inlinePasswordInput">统一身份认证密码</label>
+                  <input class="input" id="inlinePasswordInput" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="输入密码后即可搜索课程">
+                </div>
+                <button type="submit" class="btn primary" id="inlinePasswordSubmit">输入密码登录</button>
+              </div>
+              <label class="check-row" for="inlineRemember">
+                <input type="checkbox" id="inlineRemember">
+                <span>记住密码（保存到系统凭据保险箱）</span>
+              </label>
+              <p class="field-note" id="inlineRememberNote"></p>
+              <div class="inline-error" id="inlinePasswordError" role="alert" hidden></div>
+            </form>
+          </div>
+
+          <!-- 添加账号折叠表单 -->
+          <div class="card add-account" id="addFormWrap" hidden>
+            <h3 class="card-title">添加账号</h3>
+            <p class="muted small guide-only">点“添加并登录”时会真的登录一次教务系统来验证账号和密码；验证失败不会保存任何内容。</p>
+            <form id="addForm" novalidate>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="addUsername">学号</label>
+                  <input class="input" id="addUsername" name="username" type="text" inputmode="numeric" autocomplete="username" spellcheck="false" maxlength="32" placeholder="例如 3123000000" required>
+                </div>
+                <div class="field">
+                  <label for="addPassword">统一身份认证密码</label>
+                  <input class="input" id="addPassword" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="输入密码" required>
+                </div>
+              </div>
+              <label class="check-row" for="addRemember">
+                <input type="checkbox" id="addRemember" checked>
+                <span>记住密码（保存到系统凭据保险箱）</span>
+              </label>
+              <p class="field-note" id="addRememberNote"></p>
+              <div class="inline-error" id="addError" role="alert" hidden></div>
+              <div class="form-actions">
+                <button type="submit" class="btn primary" id="addSubmit">添加并登录</button>
+                <button type="button" class="btn ghost" id="addCancel">取消</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="step-foot">
+            <button type="button" class="btn secondary" data-goto-step="2" data-focus-panel="true">下一步：选择课程 <span aria-hidden="true">→</span></button>
+          </div>
+        </section>
+
+        <!-- ============ 第 2 步：选择课程 ============ -->
+        <section class="step-panel" id="panel-2" role="region" aria-labelledby="panelTitle2" hidden>
+          <header class="step-head">
+            <p class="step-kicker">第 2 步</p>
+            <h2 class="step-title" id="panelTitle2" tabindex="-1">选择课程</h2>
+            <p class="step-lead guide-only">按课程名称搜索，把想抢的课程加入“我的抢课清单”。清单里的顺序就是抢课顺序，随时可以上移、下移或移除。</p>
+          </header>
+
+          <div class="course-layout">
+            <div class="card course-main">
+              <form class="search-row" id="searchForm" role="search" novalidate>
+                <div class="search-field">
+                  <span class="search-icon" aria-hidden="true">
+                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.2 4.2"/></svg>
+                  </span>
+                  <label class="sr-only" for="searchInput">按课程名称搜索</label>
+                  <input class="input search-input" id="searchInput" type="search" name="keyword" autocomplete="off" spellcheck="false" maxlength="60" placeholder="输入课程名称搜索；留空可浏览全部课程">
+                </div>
+                <button class="btn primary" type="submit" id="searchBtn">搜索</button>
+              </form>
+
+              <div class="results-meta"><span id="resultsMeta" class="muted small"></span></div>
+              <div class="notice" id="searchNotice" hidden></div>
+              <div class="inline-error" id="searchError" role="alert" hidden></div>
+              <div class="table-wrap" id="resultsWrap" hidden>
+                <table class="course-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">课程</th>
+                      <th scope="col">教师</th>
+                      <th scope="col">类别</th>
+                      <th scope="col">人数</th>
+                      <th scope="col" class="col-actions">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="resultsBody"></tbody>
+                </table>
+              </div>
+              <div class="empty-state" id="resultsEmpty" hidden></div>
+              <div class="load-more-row"><button type="button" class="btn secondary" id="loadMoreBtn" hidden>加载更多</button></div>
+            </div>
+
+            <aside class="card selected-panel" aria-labelledby="selectedTitle">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title" id="selectedTitle">我的抢课清单 <span class="count-chip" id="selectedCount">0 门</span></h3>
+                  <p class="muted small selected-help">排在前面的先抢。用 <span class="key-hint">↑</span> <span class="key-hint">↓</span> 调整顺序，点 <span class="key-hint">×</span> 移除。</p>
+                </div>
+              </div>
+              <p class="muted small selected-account" id="selectedAccountHint"></p>
+              <ol class="selected-list" id="selectedList" tabindex="-1" aria-label="抢课清单（按优先顺序）"></ol>
+              <p class="empty-state small" id="selectedEmpty">还没有课程。在左边搜索后点“加入清单”。</p>
+              <p class="muted small save-line" id="selectedSaving" role="status" hidden>正在保存清单…</p>
+            </aside>
+          </div>
+
+          <div class="step-foot">
+            <button type="button" class="btn secondary" data-goto-step="3" data-focus-panel="true">下一步：设置时间 <span aria-hidden="true">→</span></button>
+          </div>
+        </section>
+
+        <!-- ============ 第 3 步：设置时间 ============ -->
+        <section class="step-panel" id="panel-3" role="region" aria-labelledby="panelTitle3" hidden>
+          <header class="step-head">
+            <p class="step-kicker">第 3 步</p>
+            <h2 class="step-title" id="panelTitle3" tabindex="-1">设置时间</h2>
+            <p class="step-lead guide-only">选好开始抢课的时间，再用下面的人话预览确认一下。时间到之前任务会安静地等着，不会提前发请求。</p>
+          </header>
+
+          <div class="time-layout">
+            <div class="card time-card">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">开始时间</h3>
+                  <p class="muted small">按你电脑上的本地时间计算，精确到秒。</p>
+                </div>
+                <button type="button" class="btn ghost sm" id="resetTimeBtn">设为 5 分钟后</button>
+              </div>
+              <div class="field">
+                <label for="startAtInput">本地日期和时间</label>
+                <input class="input datetime-input" id="startAtInput" type="datetime-local" step="1">
+              </div>
+
+              <details class="advanced" id="advancedDetails">
+                <summary>
+                  <span class="advanced-title">高级设置</span>
+                  <span class="advanced-recap" id="advancedRecap"></span>
+                  <svg class="ico advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <div class="advanced-body">
+                  <div class="adv-item">
+                    <label class="check-row" for="priorityMode">
+                      <input type="checkbox" id="priorityMode" checked>
+                      <span>先抢第一志愿，没抢到再试下一门</span>
+                    </label>
+                    <p class="field-note">打开后，每轮只尝试清单里排在最前面的那一门；它选上了，或者已满员、时间冲突、已经选过，才会轮到下一门。关闭后，每轮会依次尝试所有还没结束的课程。</p>
+                  </div>
+                  <div class="adv-item">
+                    <label class="check-row" for="retryMode">
+                      <input type="checkbox" id="retryMode" checked>
+                      <span>失败后自动重试</span>
+                    </label>
+                    <p class="field-note">遇到网络波动，或者还没到选课时间时，会继续尝试。关闭后，遇到这类情况会直接停止任务。</p>
+                  </div>
+                  <div class="adv-item">
+                    <label class="field-label" for="delayInput">每轮间隔（秒）</label>
+                    <div class="delay-row">
+                      <input class="input delay-input" id="delayInput" type="number" inputmode="decimal" min="0.5" step="0.5" value="0.5">
+                      <span class="muted small">最小 0.5 秒</span>
+                    </div>
+                    <p class="field-error" id="delayError" role="alert" hidden></p>
+                    <p class="field-note">每轮尝试之间等多久。间隔越短，请求越频繁，对教务系统和网络的要求也越高。</p>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <aside class="card preview-card" id="timePreviewCard" aria-labelledby="previewTitle">
+              <span class="preview-label" id="previewTitle">开始时间预览</span>
+              <p class="preview-sentence" id="previewSentence">还没有选择开始时间。</p>
+              <p class="preview-countdown" id="previewCountdown"></p>
+              <p class="preview-warning" id="previewWarning" hidden></p>
+              <p class="field-note guide-only">到点后任务会自动开始。如果那时程序没有开着，下次打开会接着处理；已经过了开始时间的任务不会自动开抢，需要你在“我的任务”里点“立即开始”。</p>
+            </aside>
+          </div>
+
+          <div class="step-foot">
+            <button type="button" class="btn secondary" data-goto-step="4" data-focus-panel="true">下一步：确认并开始 <span aria-hidden="true">→</span></button>
+          </div>
+        </section>
+
+        <!-- ============ 第 4 步：开始抢课 ============ -->
+        <section class="step-panel" id="panel-4" role="region" aria-labelledby="panelTitle4" hidden>
+          <header class="step-head">
+            <p class="step-kicker">第 4 步</p>
+            <h2 class="step-title" id="panelTitle4" tabindex="-1">开始抢课</h2>
+            <p class="step-lead guide-only">核对下面的信息，没问题就点“确认并开始抢课”。任务创建后会立即启动：时间没到就等着，时间到了就马上开始。</p>
+          </header>
+
+          <div class="card confirm-card">
+            <div class="confirm-grid">
+              <div class="confirm-block">
+                <span class="confirm-label">账号</span>
+                <div class="confirm-account" id="confirmAccount"></div>
+              </div>
+              <div class="confirm-block">
+                <span class="confirm-label">开始时间</span>
+                <div>
+                  <span class="confirm-strong" id="confirmTimeText"></span>
+                  <span class="confirm-sub" id="confirmTimeRel"></span>
+                </div>
+              </div>
+              <div class="confirm-block confirm-block-wide">
+                <span class="confirm-label">抢课顺序</span>
+                <div id="confirmCourses"></div>
+              </div>
+              <div class="confirm-block confirm-block-wide">
+                <span class="confirm-label">抢课方式</span>
+                <div id="confirmStrategy"></div>
+              </div>
+            </div>
+
+            <div class="inline-error" id="createError" role="alert" hidden></div>
+            <div class="create-bar">
+              <p class="create-hint" id="createHint" role="status"></p>
+              <button type="button" class="btn primary lg create-btn" id="createTaskBtn" aria-describedby="createHint">确认并开始抢课</button>
+            </div>
+          </div>
+
+          <section class="tasks-section" aria-labelledby="tasksTitle">
+            <div class="section-head">
+              <div>
+                <h3 class="card-title" id="tasksTitle" tabindex="-1">我的任务 <span class="count-chip" id="tasksCount">0 个</span></h3>
+                <p class="muted small guide-only">所有账号的任务都会列在这里，状态会自动刷新。等待中或进行中的任务可以随时停止；已停止、已完成或已过期的任务可以再次启动。</p>
+              </div>
+              <button type="button" class="btn secondary sm" id="refreshTasksBtn">刷新</button>
+            </div>
+            <div class="inline-error" id="tasksError" role="alert" hidden></div>
+            <div class="task-list" id="tasksList"></div>
+            <div class="empty-state" id="tasksEmpty">还没有任务。在上面核对好信息后，点“确认并开始抢课”创建第一个任务。</div>
+          </section>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast-root" id="toastRoot" aria-label="通知"></div>
+  <div class="modal-root" id="modalRoot" hidden></div>
+
+  <noscript>
+    <p class="noscript-note">这个界面需要启用 JavaScript 才能使用。请从 GDUTgrabber 桌面程序打开它。</p>
+  </noscript>
+</body>
+</html>

@@ -1,175 +1,240 @@
-name: Build Application
+name: Build & Release
 
+# Builds and tests GDUTgrabber on all three desktop platforms.
+#   * push / pull_request / workflow_dispatch -> test + build, artifacts uploaded
+#   * tag v*                                -> additionally creates a GitHub Release
+#                                             with every platform's artifacts
 on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  UV_NO_PROGRESS: "1"
+
 jobs:
-  determine_version:
-    runs-on: ubuntu-latest
-    outputs:
-      app_version: ${{ steps.version_info.outputs.app_version }}
-    steps:
-      - name: Checkout code (to get SHA)
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Determine Version
-        id: version_info
-        env:
-          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
-          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          PROJECT_VERSION=$(grep -m1 '^version = "' pyproject.toml | cut -d'"' -f2)
-
-          if [ -z "$PROJECT_VERSION" ]; then
-            echo "Unable to read project.version from pyproject.toml" >&2
-            exit 1
-          fi
-
-          SHORT_SHA="${SOURCE_SHA:0:7}"
-
-          case "$BRANCH_NAME" in
-            v3)
-              APP_VERSION="v${PROJECT_VERSION}"
-              ;;
-            dev)
-              APP_VERSION="v${PROJECT_VERSION}-dev.${SHORT_SHA}"
-              ;;
-            *)
-              SAFE_BRANCH=$(printf '%s' "$BRANCH_NAME" \
-                | tr '[:upper:]' '[:lower:]' \
-                | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//' \
-                | cut -c1-64)
-              SAFE_BRANCH="${SAFE_BRANCH:-branch}"
-              APP_VERSION="v${PROJECT_VERSION}-dev.${SAFE_BRANCH}.${SHORT_SHA}"
-              ;;
-          esac
-
-          echo "Branch: $BRANCH_NAME"
-          echo "Project Version: $PROJECT_VERSION"
-          echo "Determined App Version: $APP_VERSION"
-          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
-
-  build_app:
-    needs: determine_version
+  build:
+    name: Build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
         include:
-
-          - name: Linux x86_64 (GNU)
-            os: ubuntu-latest
-            cpython_triple: x86_64-unknown-linux-gnu
-            artifact_suffix: Linux-x64-gnu
-            build_method: standard
-
-          - name: Linux x86_64 (Manylinux)
-            os: ubuntu-latest
-            cpython_triple: x86_64-unknown-linux-gnu
-            artifact_suffix: manylinux-x64-gnu
-            build_method: manylinux
-
-          - name: Linux aarch64 (GNU)
-            os: ubuntu-24.04-arm
-            cpython_triple: aarch64-unknown-linux-gnu
-            artifact_suffix: Linux-arm64-gnu
-            build_method: standard
-
-          # macOS x86_64 Build
-          - name: macOS x86_64
-            os: macos-15-intel
-            cpython_triple: x86_64-apple-darwin
-            artifact_suffix: macOS-x64
-            build_method: standard
-
-          # macOS aarch64 Build
-          - name: macOS aarch64
-            os: macos-15
-            cpython_triple: aarch64-apple-darwin
-            artifact_suffix: macOS-arm64
-            build_method: standard
-
-          # Windows x86_64 Build
-          - name: Windows x86_64
+          - name: Windows x64
             os: windows-latest
-            cpython_triple: x86_64-pc-windows-msvc
-            artifact_suffix: Windows-x64
-            build_method: standard
+            artifact: windows-x64
+          - name: macOS x64
+            os: macos-15-intel
+            artifact: macos-x64
+          - name: macOS arm64
+            os: macos-15
+            artifact: macos-arm64
+          - name: Linux x64
+            os: ubuntu-24.04
+            artifact: linux-x64
 
-          # Windows aarch64 Build
-          - name: Windows aarch64
-            os: windows-11-arm
-            cpython_triple: aarch64-pc-windows-msvc
-            artifact_suffix: Windows-arm64
-            build_method: standard
-
-    name: Build for ${{ matrix.name }}
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Make pack script executable
-        run: chmod +x ./scripts/pack.sh
-
-      - name: Build Linux x86_64 in Manylinux Container
-        if: matrix.build_method == 'manylinux'
-        run: |
-          MANYLINUX_IMAGE="quay.io/pypa/manylinux2014:latest"
-
-          echo "Building in $MANYLINUX_IMAGE container..."
-
-          docker run \
-            --rm \
-            -v ${{ github.workspace }}:/ws \
-            -w /ws \
-            -e CPYTHON_TRIPLE=${{ matrix.cpython_triple }} \
-            $MANYLINUX_IMAGE \
-            /bin/bash -c "ldd --version && ./scripts/pack.sh"
-
-      - name: Set up MSYS2 for Windows build
-        if: runner.os == 'Windows' && matrix.build_method == 'standard'
-        uses: msys2/setup-msys2@v2
+      - name: Set up uv (with cache)
+        uses: astral-sh/setup-uv@v6
         with:
-          msystem: UCRT64
-          path-type: inherit
+          version: "latest"
+          enable-cache: true
+          # uv.lock is committed; pyproject.toml also participates in cache invalidation.
+          cache-dependency-glob: |
+            uv.lock
+            pyproject.toml
 
-      - name: Build on Windows
-        if: runner.os == 'Windows' && matrix.build_method == 'standard'
-        env:
-          CPYTHON_TRIPLE: ${{ matrix.cpython_triple }}
-        run: |
-          echo "Building with CPYTHON_TRIPLE=${CPYTHON_TRIPLE}"
-          chmod +x ./scripts/pack.sh
-          ./scripts/pack.sh
-        shell: msys2 {0}
+      - name: Install Python 3.14
+        run: uv python install 3.14
 
-      - name: Build on macOS or Linux
-        if: (runner.os == 'macOS' && matrix.build_method == 'standard') || (runner.os == 'linux' && matrix.build_method == 'standard')
-        env:
-          CPYTHON_TRIPLE: ${{ matrix.cpython_triple }}
+      - name: Install Linux build dependencies (PyGObject 3.54+ / WebKitGTK 4.1 / Xvfb)
+        if: runner.os == 'Linux'
         run: |
-          if [[ "$CPYTHON_TRIPLE" == *"musl"* ]]; then
-            echo "Warning: musl build is for Linux, skipping musl-dev install on macOS."
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libgirepository-2.0-dev libglib2.0-dev libcairo2-dev libffi-dev \
+            gir1.2-gtk-3.0 gir1.2-webkit2-4.1 gir1.2-soup-3.0 \
+            gir1.2-girepository-3.0 gir1.2-girepository-2.0 \
+            xvfb xauth dbus \
+            libgl1-mesa-dri libglx-mesa0 libegl1 libgles2 file
+          # gir1.2-girepository-* provide the GIRepository-3.0/-2.0 typelibs that
+          # PyInstaller's GI helper (GiModuleInfo) needs at build time. Without them
+          # every GI hook silently fails and no typelib is collected.
+          # Show what will be compiled/collected, for easier CI debugging.
+          # (PyGObject >= 3.52 builds against girepository-2.0, not the legacy 1.0.)
+          pkg-config --modversion glib-2.0 girepository-2.0 cairo
+
+      - name: Install Inno Setup 6.7.4 (Windows)
+        # Pinned official release from jrsoftware's GitHub (Inno Setup 7 is the
+        # current default in package managers, 6.x is what this project targets).
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+          # Pass one pre-quoted string: Start-Process joins an array with spaces
+          # WITHOUT quoting, which would split the /DIR path at "Program Files".
+          $argLine = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS /DIR="C:\Program Files (x86)\Inno Setup 6"'
+          $proc = Start-Process -FilePath $installer -ArgumentList $argLine -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Inno Setup installer exited with code $($proc.ExitCode)" }
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found at $iscc" }
+          & $iscc /? | Select-Object -First 2
+
+      - name: Install Python dependencies
+        run: uv sync --extra pack
+
+      - name: Run tests
+        # scripts/run_tests.py runs `python -m pytest` and treats exit code 5
+        # ("no tests collected") as success until the test suite is populated.
+        run: uv run --extra pack --no-sync python scripts/run_tests.py
+
+      - name: Read project version
+        id: meta
+        run: |
+          version="$(uv run --extra pack --no-sync python scripts/build.py --print-version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Project version: $version"
+
+      - name: Download WebView2 Evergreen bootstrapper (Windows, best effort)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p build/windows
+          bootstrapper="build/windows/MicrosoftEdgeWebview2Setup.exe"
+          if curl -fsSL --retry 3 --retry-delay 2 -o "$bootstrapper" "https://go.microsoft.com/fwlink/p/?LinkId=2124703"; then
+            echo "Downloaded WebView2 bootstrapper ($(stat -c %s "$bootstrapper" 2>/dev/null || wc -c < "$bootstrapper") bytes); it will be embedded in the installer."
+          else
+            rm -f "$bootstrapper"
+            echo "::warning::Could not download the WebView2 bootstrapper; the installer will only show a download hint when WebView2 is missing."
           fi
-          echo "Building with CPYTHON_TRIPLE=${CPYTHON_TRIPLE}"
-          chmod +x ./scripts/pack.sh
-          ./scripts/pack.sh
-        shell: bash
 
-      - name: Upload Artifact
+      - name: Build (PyInstaller + platform package)
+        env:
+          GDUTGRABBER_VERSION: ${{ steps.meta.outputs.version }}
+        run: uv run --extra pack --no-sync python scripts/build.py --version "$GDUTGRABBER_VERSION"
+
+      - name: Build AppImage (Linux, best effort)
+        # .deb and .tar.gz are the guaranteed Linux artifacts; the AppImage is a
+        # convenience wrapper assembled with appimagetool. Failure is tolerated.
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: bash scripts/build_appimage.sh "${{ steps.meta.outputs.version }}"
+
+      - name: Inspect Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          ls -lh dist/
+          dpkg-deb --info dist/GDUTgrabber-*-linux-x64.deb
+          dpkg-deb --contents dist/GDUTgrabber-*-linux-x64.deb | head -40
+          tar -tzf dist/GDUTgrabber-*-linux-x64.tar.gz | head -20
+
+      - name: Linux install + headless launch smoke test (best effort)
+        # Installs the .deb (which validates the declared dependencies) and checks
+        # the frozen app stays alive under Xvfb. A quick crash is reported loudly.
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y ./dist/GDUTgrabber-*-linux-x64.deb
+          test -x /opt/gdutgrabber/GDUTgrabber
+          test -L /usr/bin/gdutgrabber
+          test -f /usr/share/applications/gdutgrabber.desktop
+          test -f /usr/share/icons/hicolor/256x256/apps/gdutgrabber.png
+          # The installed bundle must contain the web frontend and the WebKit2 typelib.
+          test -f /opt/gdutgrabber/_internal/web/index.html
+          ls /opt/gdutgrabber/_internal/gi_typelibs/ | grep -E '^(WebKit2|Gtk|Soup|JavaScriptCore)-'
+          set +e
+          timeout -s TERM 25s xvfb-run -a dbus-run-session -- env \
+            WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
+            GDUTGRABBER_DATA_DIR="$RUNNER_TEMP/gdutgrabber-data" \
+            gdutgrabber > /tmp/gdutgrabber-smoke.log 2>&1
+          rc=$?
+          set -e
+          echo "---- launch smoke log (tail) ----"
+          tail -60 /tmp/gdutgrabber-smoke.log || true
+          if [ "$rc" -eq 124 ] || [ "$rc" -eq 143 ]; then
+            echo "Launch smoke OK: the app was still running after 25s (window event loop alive)."
+          else
+            echo "Launch smoke FAILED: the app exited with code $rc before the timeout; see the log above."
+            exit 1
+          fi
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: GDUTCourseGrabber-${{ needs.determine_version.outputs.app_version }}-${{ matrix.artifact_suffix }}
-          path: dist/*
+          name: GDUTgrabber-${{ steps.meta.outputs.version }}-${{ matrix.artifact }}
+          path: |
+            dist/GDUTgrabber-*-windows-x64-*.exe
+            dist/GDUTgrabber-*-macOS-*.dmg
+            dist/GDUTgrabber-*-linux-x64.*
+          if-no-files-found: error
+          retention-days: 14
+          # Files are already compressed (PyInstaller archive, DMG, .deb, .tar.gz).
+          compression-level: 0
 
-  docker_release:
-    needs: determine_version
+  release:
+    name: Create GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify tag matches project version
+        run: python3 scripts/verify_tag.py "$GITHUB_REF_NAME"
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          ls -lh release-assets
+          (cd release-assets && sha256sum -- * > SHA256SUMS.txt)
+          echo "---- SHA256SUMS ----"
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Create GitHub Release and upload artifacts
+        uses: softprops/action-gh-release@v2
+        with:
+          name: GDUTgrabber ${{ github.ref_name }}
+          files: |
+            release-assets/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          token: ${{ secrets.GITHUB_TOKEN }}

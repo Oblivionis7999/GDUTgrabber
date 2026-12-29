@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=GDUTgrabber
+Name[zh_CN]=GDUTgrabber 抢课助手
+GenericName=Course Grabber
+GenericName[zh_CN]=选课助手
+Comment=Lightweight desktop helper for GDUT course selection
+Comment[zh_CN]=轻量、开箱即用的广工选课桌面小工具
+Exec=gdutgrabber
+Icon=gdutgrabber
+Terminal=false
+Categories=Education;Utility;
+Keywords=GDUT;course;grabber;选课;抢课;
+StartupNotify=true
+X-GNOME-UsesNotifications=false
