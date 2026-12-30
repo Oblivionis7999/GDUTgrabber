@@ -1,12 +1,25 @@
 #!/usr/bin/env python3
-"""Regenerate the GDUTgrabber icon assets.
+"""Generate the GDUTgrabber icon set (Apple-style redesign) and the web logo.
 
-Outputs (all committed to the repository; CI never runs this script):
+Design
+------
+A flat Action Blue (#0066cc) continuous-corner squircle (superellipse n=5) with a
+single pure-white glyph: a bold mortarboard + skullcap, with a lightning bolt
+knocked out of the silhouette as negative space. No gradients, no shadows, no
+second accent colour - the icon reads at 16 px and follows the same "one blue,
+lots of whitespace" language as the rest of the product.
 
-* ``gdutgrabber.png``  - 1024x1024 master, used on Linux and by the window icon code
-* ``gdutgrabber.ico``  - multi-size Windows icon (16..256)
-* ``gdutgrabber.icns`` - multi-size macOS icon (16..1024, PNG-based chunks)
-* ``hicolor/<n>x<n>/apps/gdutgrabber.png`` - ready-to-install freedesktop icon theme tree
+Outputs (all committed; CI never runs this script):
+
+* ``gdutgrabber.png``     1024x1024 master (Linux / window icon)
+* ``gdutgrabber.ico``     multi-size Windows icon (16..256)
+* ``gdutgrabber.icns``    multi-size macOS icon (16..1024, PNG-based chunks)
+* ``hicolor/<n>x<n>/apps/gdutgrabber.png``  freedesktop icon theme tree (16..512)
+* ``../../web/assets/logo.svg``   the same mark as vector (header logo + favicon)
+* ``../../web/assets/icon.png``   the same master PNG (preferred by app.py)
+* ``../../web/assets/icon.ico``   the same multi-size ICO (preferred by app.py)
+
+Everything is drawn at 4x supersampling and downscaled with Lanczos.
 
 Requires Pillow (only needed when regenerating)::
 
@@ -16,25 +29,27 @@ Requires Pillow (only needed when regenerating)::
 
 from __future__ import annotations
 
+import math
 import struct
+from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = Path(__file__).resolve().parent
-MASTER = 1024
-SS = 4  # supersampling factor for anti-aliased vector shapes
+WEB_ASSETS = HERE.parents[1] / "web" / "assets"
 
-# Purple gradient palette.
-COLOR_TOP = (139, 92, 246)      # violet-500
-COLOR_BOTTOM = (76, 29, 149)    # violet-900
-COLOR_GLOW = (196, 181, 253)    # violet-300
-COLOR_CAP = (255, 255, 255)
-COLOR_CAP_SHADE = (237, 233, 254)  # violet-100
-COLOR_TASSEL = (251, 191, 36)   # amber-400
-COLOR_TASSEL_DARK = (217, 119, 6)
-COLOR_BOLT = (253, 224, 71)     # yellow-300
-COLOR_BOLT_EDGE = (250, 204, 21)
+MASTER = 1024
+SS = 4                      # supersampling factor for anti-aliased vector shapes
+BIG = MASTER * SS
+
+# Apple design tokens: one Action Blue, one paper white.
+BLUE = (0, 102, 204, 255)   # #0066cc
+WHITE = (255, 255, 255, 255)
+
+# Flat continuous-corner square: a superellipse |x/a|^n + |y/a|^n = 1.
+EXPONENT = 5.0
+INSET = 96                  # transparent margin around the 832 px tile (macOS-like proportions)
 
 ICO_SIZES = [16, 24, 32, 48, 64, 128, 256]
 HICOLOR_SIZES = [16, 24, 32, 48, 64, 128, 256, 512]
@@ -53,136 +68,211 @@ ICNS_CHUNKS = [
     (b"ic14", 512),  # 256x256@2x
 ]
 
+# --- glyph geometry (master coordinates, 1024x1024) --------------------------
+# Mortarboard board (wide diamond) and skullcap (rounded bowl), both pure white.
+BOARD = [(512, 160), (820, 314), (512, 468), (204, 314)]
+BOWL_BOX = (334, 342, 690, 632)     # x0, y0, x1, y1
+BOWL_RADIUS = 116
+GLYPH_CORNER_ROUNDING = 8           # px, subtle continuous corners on the white silhouette
 
-def _rounded_mask(size: int, box: tuple[int, int, int, int], radius: int) -> Image.Image:
-    big = Image.new("L", (size * SS, size * SS), 0)
-    draw = ImageDraw.Draw(big)
-    scaled = tuple(v * SS for v in box)
-    draw.rounded_rectangle(scaled, radius=radius * SS, fill=255)
-    return big.resize((size, size), Image.Resampling.LANCZOS)
-
-
-def _background(size: int) -> Image.Image:
-    """Vertical purple gradient with a soft highlight in the upper-left corner."""
-    top = Image.new("RGB", (size, size), COLOR_TOP)
-    bottom = Image.new("RGB", (size, size), COLOR_BOTTOM)
-    ramp = Image.linear_gradient("L").resize((size, size), Image.Resampling.BICUBIC)
-    # linear_gradient is black at the top and white at the bottom; bias it so the
-    # lighter half dominates and the bottom stays rich.
-    ramp = ramp.point(lambda v: max(0, min(255, int((v - 30) * 1.25))))
-    base = Image.composite(bottom, top, ramp)
-
-    glow = Image.radial_gradient("L").resize((size, size), Image.Resampling.BICUBIC)
-    glow = ImageOps.invert(glow)  # bright in the centre, dark at the edges
-    glow = glow.point(lambda v: int(v * 0.32))
-    base = Image.composite(Image.new("RGB", (size, size), COLOR_GLOW), base, glow)
-    return base
+# Classic 7-point bolt in a 100x150 box (x 10..92, y 0..150). It is cut out of the
+# white silhouette (negative space), so the glyph stays a single white shape.
+BOLT = [(62, 0), (10, 80), (42, 80), (30, 150), (92, 62), (56, 62), (76, 0)]
+BOLT_SCALE = 2.32
+BOLT_TOP = 276
+BOLT_CX_SHIFT = -2
+BOLT_CORNER_ROUNDING = 5
 
 
-def _s(v: float) -> int:
-    return int(round(v * SS))
+def _s(v: float) -> float:
+    return v * SS
 
 
-def _foreground(size: int) -> Image.Image:
-    """Graduation cap + lightning bolt, drawn supersampled and downscaled."""
-    big = Image.new("RGBA", (size * SS, size * SS), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(big)
-
-    # --- Soft drop shadow under the cap/bolt ---------------------------------
-    shadow = Image.new("RGBA", big.size, (0, 0, 0, 0))
-    sdraw = ImageDraw.Draw(shadow)
-    sdraw.polygon([(_s(512), _s(236)), (_s(160), _s(400)), (_s(512), _s(570)), (_s(864), _s(400))],
-                  fill=(30, 10, 70, 70))
-    sdraw.rounded_rectangle([_s(344), _s(430), _s(680), _s(668)], radius=_s(86), fill=(30, 10, 70, 70))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(_s(18)))
-    big = Image.alpha_composite(big, shadow)
-    draw = ImageDraw.Draw(big)
-
-    # --- Cap body (below the board) ------------------------------------------
-    draw.rounded_rectangle([_s(336), _s(430), _s(688), _s(668)], radius=_s(90), fill=COLOR_CAP_SHADE)
-    # subtle lower band
-    draw.rounded_rectangle([_s(336), _s(600), _s(688), _s(668)], radius=_s(90), fill=(221, 214, 254, 255))
-    draw.rectangle([_s(336), _s(600), _s(688), _s(614)], fill=(221, 214, 254, 255))
-
-    # --- Mortarboard top (diamond) -------------------------------------------
-    diamond = [(_s(512), _s(196)), (_s(148), _s(372)), (_s(512), _s(548)), (_s(876), _s(372))]
-    draw.polygon(diamond, fill=COLOR_CAP)
-    # thin underside edge to give the board some depth
-    draw.line([(_s(148), _s(384)), (_s(512), _s(560)), (_s(876), _s(384))],
-              fill=(196, 181, 253, 255), width=_s(14), joint="curve")
-
-    # --- Tassel ---------------------------------------------------------------
-    draw.line([(_s(876), _s(372)), (_s(898), _s(560))], fill=COLOR_TASSEL, width=_s(24))
-    draw.ellipse([_s(898 - 42), _s(596 - 42), _s(898 + 42), _s(596 + 42)], fill=COLOR_TASSEL)
-    draw.ellipse([_s(898 - 42), _s(596 - 42), _s(898 + 42), _s(596 + 42)],
-                 outline=COLOR_TASSEL_DARK, width=_s(8))
-    # button on the board
-    draw.ellipse([_s(512 - 26), _s(372 - 26), _s(512 + 26), _s(372 + 26)], fill=COLOR_TASSEL)
-    draw.ellipse([_s(512 - 26), _s(372 - 26), _s(512 + 26), _s(372 + 26)],
-                 outline=COLOR_TASSEL_DARK, width=_s(7))
-
-    # --- Lightning bolt (foreground) -----------------------------------------
-    bolt = [
-        (_s(596), _s(392)),
-        (_s(356), _s(672)),
-        (_s(482), _s(672)),
-        (_s(414), _s(862)),
-        (_s(692), _s(566)),
-        (_s(560), _s(566)),
-        (_s(664), _s(392)),
-    ]
-    draw.polygon(bolt, fill=COLOR_BOLT, outline=COLOR_BOLT_EDGE, width=_s(10))
-
-    return big.resize((size, size), Image.Resampling.LANCZOS)
+def _squircle_points(cx: float, cy: float, a: float, n: float, steps: int = 1440):
+    """Parametric superellipse: continuous-curvature squircle, not a plain rounded rect."""
+    pts = []
+    for i in range(steps):
+        t = 2 * math.pi * i / steps
+        c, s = math.cos(t), math.sin(t)
+        x = a * (abs(c) ** (2.0 / n)) * (1 if c >= 0 else -1)
+        y = a * (abs(s) ** (2.0 / n)) * (1 if s >= 0 else -1)
+        pts.append((cx + x, cy + y))
+    return pts
 
 
-def render_master(size: int = MASTER) -> Image.Image:
-    mask = _rounded_mask(size, (48, 48, 976, 976), radius=228)
-    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    canvas.paste(_background(size), (0, 0), mask)
+def _bolt_points(scale: float, top: float, cx_shift: float):
+    return [(512 + cx_shift + (px - 51) * scale, top + py * scale) for px, py in BOLT]
 
-    # thin inner highlight along the top edge of the squircle
-    ring = Image.new("RGBA", (size * SS, size * SS), (0, 0, 0, 0))
-    rdraw = ImageDraw.Draw(ring)
-    rdraw.rounded_rectangle([_s(48) + _s(10), _s(48) + _s(10), _s(976) - _s(10), _s(976) - _s(10)],
-                            radius=_s(218), outline=(255, 255, 255, 46), width=_s(8))
-    canvas = Image.alpha_composite(canvas, ring.resize((size, size), Image.Resampling.LANCZOS))
-    canvas = Image.alpha_composite(canvas, _foreground(size))
-    return canvas
+
+def _mask(draw_fn) -> Image.Image:
+    m = Image.new("L", (BIG, BIG), 0)
+    draw_fn(ImageDraw.Draw(m))
+    return m
+
+
+def _soft_round(mask: Image.Image, radius: float) -> Image.Image:
+    """Round the corners of a hard mask (radius in master px) via blur + threshold.
+
+    A gaussian blur followed by a 50% threshold moves every edge by a fixed
+    amount and turns convex corners into small arcs; downsampling afterwards
+    gives clean anti-aliased edges.
+    """
+    if radius <= 0:
+        return mask
+    blurred = mask.filter(ImageFilter.GaussianBlur(radius * SS))
+    return blurred.point(lambda v: 255 if v >= 128 else 0)
+
+
+def _blue_tile() -> Image.Image:
+    tile = Image.new("RGBA", (BIG, BIG), (0, 0, 0, 0))
+    blue = Image.new("RGBA", (BIG, BIG), BLUE)
+    mask = _mask(
+        lambda d: d.polygon(
+            [(_s(x), _s(y)) for x, y in _squircle_points(MASTER / 2, MASTER / 2, MASTER / 2 - INSET, EXPONENT)],
+            fill=255,
+        )
+    )
+    tile.paste(blue, (0, 0), mask)
+    return tile
+
+
+def render_master() -> Image.Image:
+    """Render the 1024x1024 RGBA master icon."""
+    tile = _blue_tile()
+
+    # White silhouette: board + bowl union, with subtle continuous corners.
+    board = _soft_round(
+        _mask(lambda d: d.polygon([(_s(x), _s(y)) for x, y in BOARD], fill=255)),
+        GLYPH_CORNER_ROUNDING,
+    )
+    x0, y0, x1, y1 = BOWL_BOX
+    bowl = _mask(
+        lambda d: d.rounded_rectangle([_s(x0), _s(y0), _s(x1), _s(y1)], radius=_s(BOWL_RADIUS), fill=255)
+    )
+    glyph = _soft_round(ImageChops.lighter(board, bowl), GLYPH_CORNER_ROUNDING)
+
+    # Knock the bolt out of the white silhouette (Action Blue shows through).
+    cut = _soft_round(
+        _mask(lambda d: d.polygon([(_s(x), _s(y)) for x, y in _bolt_points(BOLT_SCALE, BOLT_TOP, BOLT_CX_SHIFT)], fill=255)),
+        BOLT_CORNER_ROUNDING,
+    )
+    white_alpha = ImageChops.multiply(glyph, ImageChops.invert(cut))
+
+    white = Image.new("RGBA", (BIG, BIG), (255, 255, 255, 0))
+    white.putalpha(white_alpha)
+    master_big = Image.alpha_composite(tile, white)
+    return master_big.resize((MASTER, MASTER), Image.Resampling.LANCZOS)
+
+
+def downsample(master: Image.Image, size: int) -> Image.Image:
+    if size == master.width:
+        return master.copy()
+    return master.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def write_ico(master: Image.Image, path: Path) -> None:
+    """Multi-size ICO (16..256) written by Pillow from the master artwork."""
+    master.save(path, format="ICO", sizes=[(s, s) for s in ICO_SIZES])
 
 
 def write_icns(master: Image.Image, path: Path) -> None:
     """Write a PNG-based ICNS container by hand (no macOS tooling required)."""
     chunks = []
     for kind, px in ICNS_CHUNKS:
-        from io import BytesIO
-
         buf = BytesIO()
-        master.resize((px, px), Image.Resampling.LANCZOS).save(buf, format="PNG", optimize=True)
+        downsample(master, px).save(buf, format="PNG", optimize=True)
         data = buf.getvalue()
         chunks.append(kind + struct.pack(">I", len(data) + 8) + data)
     body = b"".join(chunks)
     path.write_bytes(b"icns" + struct.pack(">I", len(body) + 8) + body)
 
 
+def _fmt(v: float) -> str:
+    """Compact number formatting for SVG output."""
+    text = f"{v:.3f}".rstrip("0").rstrip(".")
+    return "0" if text in ("-0", "") else text
+
+
+def _rounded_polygon_path(points, radius: float, k: float) -> str:
+    """SVG path for a polygon with softly rounded convex corners (quadratic Beziers)."""
+    pts = [(x * k, y * k) for x, y in points]
+    n = len(pts)
+    cmds = []
+    for i in range(n):
+        prev, cur, nxt = pts[(i - 1) % n], pts[i], pts[(i + 1) % n]
+        v1 = (prev[0] - cur[0], prev[1] - cur[1])
+        v2 = (nxt[0] - cur[0], nxt[1] - cur[1])
+        l1, l2 = math.hypot(*v1), math.hypot(*v2)
+        r = min(radius, l1 / 2, l2 / 2)
+        p1 = (cur[0] + v1[0] / l1 * r, cur[1] + v1[1] / l1 * r)
+        p2 = (cur[0] + v2[0] / l2 * r, cur[1] + v2[1] / l2 * r)
+        cmds.append(f"{'M' if i == 0 else 'L'} {_fmt(p1[0])},{_fmt(p1[1])}")
+        cmds.append(f"Q {_fmt(cur[0])},{_fmt(cur[1])} {_fmt(p2[0])},{_fmt(p2[1])}")
+    return " ".join(cmds) + " Z"
+
+
+def render_logo_svg() -> str:
+    """The same mark as a small vector SVG (64x64 viewBox), for the web header and favicon.
+
+    The squircle is emitted as a high-resolution superellipse outline; the white
+    cap silhouette is a board polygon + rounded bowl, with the bolt knocked out
+    through an SVG mask (browsers and WebView engines all support masks).
+    """
+    k = 64.0 / MASTER
+    a = MASTER / 2 - INSET
+    # 160 points keeps the file small while staying perfectly smooth at 16-56 px.
+    # _squircle_points already returns coordinates in the 64x64 viewBox space.
+    squircle = " ".join(f"{_fmt(x)},{_fmt(y)}" for x, y in _squircle_points(32, 32, a * k, EXPONENT, steps=160))
+    board = _rounded_polygon_path(BOARD, GLYPH_CORNER_ROUNDING * k, k)
+    x0, y0, x1, y1 = BOWL_BOX
+    bolt = " ".join(f"{_fmt(x * k)},{_fmt(y * k)}" for x, y in _bolt_points(BOLT_SCALE, BOLT_TOP, BOLT_CX_SHIFT))
+
+    return "\n".join(
+        [
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="GDUTgrabber 标志">',
+            "  <title>GDUTgrabber</title>",
+            "  <defs>",
+            '    <mask id="bolt-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">',
+            '      <rect width="64" height="64" fill="#ffffff"/>',
+            f'      <path d="M {bolt} Z" fill="#000000"/>',
+            "    </mask>",
+            "  </defs>",
+            f'  <path d="M {squircle} Z" fill="#0066cc"/>',
+            '  <g fill="#ffffff" mask="url(#bolt-cut)">',
+            f'    <path d="{board}"/>',
+            f'    <rect x="{_fmt(x0 * k)}" y="{_fmt(y0 * k)}" width="{_fmt((x1 - x0) * k)}" height="{_fmt((y1 - y0) * k)}" rx="{_fmt(BOWL_RADIUS * k)}"/>',
+            "  </g>",
+            "</svg>",
+            "",
+        ]
+    )
+
+
 def main() -> int:
-    master = render_master(MASTER)
+    master = render_master()
 
+    # --- packaging/icons ---------------------------------------------------------
     master.save(HERE / "gdutgrabber.png", format="PNG", optimize=True)
-
-    ico_sizes = [(s, s) for s in ICO_SIZES]
-    master.save(HERE / "gdutgrabber.ico", format="ICO", sizes=ico_sizes)
-
+    write_ico(master, HERE / "gdutgrabber.ico")
     write_icns(master, HERE / "gdutgrabber.icns")
 
     for size in HICOLOR_SIZES:
         out_dir = HERE / "hicolor" / f"{size}x{size}" / "apps"
         out_dir.mkdir(parents=True, exist_ok=True)
-        master.resize((size, size), Image.Resampling.LANCZOS).save(
-            out_dir / "gdutgrabber.png", format="PNG", optimize=True
-        )
+        downsample(master, size).save(out_dir / "gdutgrabber.png", format="PNG", optimize=True)
 
-    print("Wrote gdutgrabber.png, gdutgrabber.ico, gdutgrabber.icns and hicolor/ tree to", HERE)
+    # --- web/assets (app.py prefers icon.ico / icon.png here) ---------------------
+    if WEB_ASSETS.is_dir():
+        (WEB_ASSETS / "logo.svg").write_text(render_logo_svg(), encoding="utf-8", newline="\n")
+        master.save(WEB_ASSETS / "icon.png", format="PNG", optimize=True)
+        write_ico(master, WEB_ASSETS / "icon.ico")
+    else:
+        print(f"WARNING: {WEB_ASSETS} not found; skipped web logo/icon assets.")
+
+    print("Regenerated GDUTgrabber icon assets (Apple-style redesign):")
+    print(f"  {HERE / 'gdutgrabber.png'} (1024), gdutgrabber.ico ({', '.join(map(str, ICO_SIZES))}), gdutgrabber.icns")
+    print(f"  {HERE / 'hicolor'} ({', '.join(f'{s}x{s}' for s in HICOLOR_SIZES)})")
+    print(f"  {WEB_ASSETS / 'logo.svg'}, icon.png, icon.ico")
     return 0
 
 

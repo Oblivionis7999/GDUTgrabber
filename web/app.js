@@ -2373,8 +2373,8 @@
         '<h4 class="task-title">账号 ' + esc(task.username || '未知') + ' 的任务</h4>' +
       '</div>' +
       '<div class="task-actions">' +
-        '<button type="button" class="btn secondary sm" data-task-action="' + primary.kind + '"' + disabledAttr + '>' + esc(primaryText) + '</button>' +
-        '<button type="button" class="btn danger sm" data-task-action="delete"' + disabledAttr + '>' + esc(deleteText) + '</button>' +
+        '<button type="button" class="btn ' + (primary.kind === 'start' ? 'primary' : 'secondary') + ' sm" data-task-action="' + primary.kind + '"' + disabledAttr + '>' + esc(primaryText) + '</button>' +
+        '<button type="button" class="btn ghost sm task-delete" data-task-action="delete"' + disabledAttr + '>' + esc(deleteText) + '</button>' +
       '</div>' +
     '</div>' +
     '<p class="task-message">' + esc(message) + '</p>' +
