@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gdutgrabber"
-version = "0.1.0"
+version = "0.2.0"
 description = "GDUTgrabber：轻量、开箱即用的广工选课桌面小工具（基于 GDUTCourseGrabber 二改）"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"

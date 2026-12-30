@@ -2,12 +2,12 @@
 """Verify that a pushed git tag matches the project version.
 
 Release artifacts are named after ``[project].version`` in pyproject.toml, so a
-tag such as ``v0.1.0`` must equal ``v`` + that version. Failing early avoids
+tag such as ``v0.2.0`` must equal ``v`` + that version. Failing early avoids
 publishing a release whose assets carry a different version than the tag.
 
 Usage::
 
-python3 scripts/verify_tag.py v0.1.0
+python3 scripts/verify_tag.py v0.2.0
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ def project_version() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tag", help="git tag name, e.g. v0.1.0")
+    parser.add_argument("tag", help="git tag name, e.g. v0.2.0")
     args = parser.parse_args(argv)
 
     version = project_version()
